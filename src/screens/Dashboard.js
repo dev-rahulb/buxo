@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 const screenWidth = Dimensions.get('window').width;
 
 const Dashboard = ({ navigation }) => {
-    const { stats, transactions, expenseStats, fetchData, isLoading, error, successMessage, resetMessages, currentDate, setCurrentDate } = useStore();
+    const { stats, transactions, expenseStats, fetchData, isLoading, error, successMessage, resetMessages, currentDate, setCurrentDate, syncFromSms } = useStore();
     const theme = useTheme();
     const [notification, setNotification] = useState(null);
 
@@ -80,12 +80,20 @@ const Dashboard = ({ navigation }) => {
                             </View>
                         </View>
                     </View>
-                    <TouchableRipple onPress={() => navigation.navigate('Settings')} borderless style={styles.settingsBtn}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3F4F6', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 }}>
-                            <MaterialCommunityIcons name="cog-outline" size={20} color="#6B7280" style={{ marginRight: 4 }} />
-                            <Text style={{ fontSize: 13, color: '#6B7280', fontWeight: '600' }}>Settings</Text>
-                        </View>
-                    </TouchableRipple>
+                    <View style={{ flexDirection: 'row' }}>
+                        <TouchableRipple onPress={syncFromSms} borderless style={[styles.settingsBtn, { marginRight: 8 }]}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#E0E7FF', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 }}>
+                                <MaterialCommunityIcons name="message-text-outline" size={20} color="#4F46E5" style={{ marginRight: 4 }} />
+                                <Text style={{ fontSize: 13, color: '#4F46E5', fontWeight: '600' }}>Sync SMS</Text>
+                            </View>
+                        </TouchableRipple>
+                        <TouchableRipple onPress={() => navigation.navigate('Settings')} borderless style={styles.settingsBtn}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3F4F6', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 }}>
+                                <MaterialCommunityIcons name="cog-outline" size={20} color="#6B7280" style={{ marginRight: 4 }} />
+                                <Text style={{ fontSize: 13, color: '#6B7280', fontWeight: '600' }}>Settings</Text>
+                            </View>
+                        </TouchableRipple>
+                    </View>
                 </View>
 
                 {/* Balance & Stats Card */}

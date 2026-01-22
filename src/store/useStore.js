@@ -1,6 +1,8 @@
 import { create } from 'zustand';
+import { Platform } from 'react-native';
 import { DataManager } from '../database/database';
 import { startOfMonth, endOfMonth, format } from 'date-fns';
+import SmsService from '../services/smsService';
 
 const useStore = create((set, get) => ({
     transactions: [],
@@ -164,6 +166,70 @@ const useStore = create((set, get) => ({
         } catch (error) {
             set({ isLoading: false, error: 'Failed to clear data' });
             return false;
+        }
+    },
+
+    syncFromSms: async () => {
+        if (Platform.OS !== 'android') {
+            set({ error: 'SMS Sync is only available on Android' });
+            return;
+        }
+
+        set({ isLoading: true, error: null, successMessage: null });
+        try {
+            // 1. Get last sync time
+            const lastSyncStr = await DataManager.getSetting('last_sms_sync');
+            const lastSync = lastSyncStr ? parseInt(lastSyncStr, 10) : 0;
+
+            // 2. Fetch new messages
+            const newTransactions = await SmsService.syncSms(lastSync);
+
+            if (newTransactions.length === 0) {
+                set({ isLoading: false, successMessage: 'No new transactions found.' });
+                return;
+            }
+
+            // 3. Process and Insert
+            let addedCount = 0;
+            // Ensure we have categories loaded
+            let categories = get().categories;
+            if (categories.length === 0) {
+                categories = await DataManager.getCategories();
+            }
+
+            for (const txn of newTransactions) {
+                // Find category ID based on name match
+                const category = categories.find(c => c.name.toLowerCase() === txn.categoryName.toLowerCase());
+
+                // If specific category not found, try to find 'Uncategorized' or just leave null
+                // My SmsService returns specific names like 'Food', 'Transport' etc. which match seeded data.
+                const categoryId = category ? category.id : null;
+
+                await DataManager.addTransaction({
+                    amount: txn.amount,
+                    date: txn.date,
+                    description: txn.description,
+                    type: txn.type,
+                    category_id: categoryId,
+                    image_uri: null
+                });
+                addedCount++;
+            }
+
+            // 4. Update last sync time
+            await DataManager.setSetting('last_sms_sync', Date.now());
+
+            // 5. Refresh Data
+            await get().fetchData();
+
+            set({
+                isLoading: false,
+                successMessage: `Synced ${addedCount} transactions from SMS!`
+            });
+
+        } catch (error) {
+            console.error(error);
+            set({ isLoading: false, error: 'Failed to sync SMS: ' + error.message });
         }
     },
 
