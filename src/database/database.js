@@ -223,5 +223,14 @@ export const DataManager = {
   ensureImportedCategory: async () => { const db = await getDb(); const r = await db.getAllAsync("SELECT * FROM categories WHERE name = 'Imported'"); if (r.length > 0) return r[0].id; const i = await db.runAsync("INSERT INTO categories (name, icon, type, monthly_budget) VALUES (?, ?, ?, ?)", 'Imported', 'bank-transfer', 'expense', 0); return i.lastInsertRowId; },
   findTransactionsByAmount: async (a) => { const db = await getDb(); return await db.getAllAsync('SELECT * FROM transactions WHERE amount = ?', a); },
   getTransactionById: async (id) => { const db = await getDb(); const res = await db.getAllAsync('SELECT t.*, c.name as category_name, c.icon as category_icon FROM transactions t LEFT JOIN categories c ON t.category_id = c.id WHERE t.id = ?', id); return res[0]; },
+  checkTransactionExists: async (amount, date, description, type) => {
+    const db = await getDb();
+    const res = await db.getAllAsync(
+      'SELECT id FROM transactions WHERE amount = ? AND date = ? AND description = ? AND type = ?',
+      amount, date, description || '', type
+    );
+    return res.length > 0;
+  },
+
   closeDatabase: async () => { await closeDatabase(); }
 };

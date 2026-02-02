@@ -30,7 +30,7 @@ const useStore = create((set, get) => ({
 
         // Define Period
         const start = format(startOfMonth(currentDate), 'yyyy-MM-dd');
-        const end = format(endOfMonth(currentDate), 'yyyy-MM-dd');
+        const end = format(endOfMonth(currentDate), 'yyyy-MM-dd') + 'T23:59:59';
 
         try {
             const [transactions, categories, stats, expenseStats] = await Promise.all([
@@ -55,7 +55,7 @@ const useStore = create((set, get) => ({
 
             // Refresh stats for current view
             const start = format(startOfMonth(currentDate), 'yyyy-MM-dd');
-            const end = format(endOfMonth(currentDate), 'yyyy-MM-dd');
+            const end = format(endOfMonth(currentDate), 'yyyy-MM-dd') + 'T23:59:59';
             const stats = await DataManager.getStats(start, end);
             const expenseStats = await DataManager.getExpensesByCategory(start, end);
 
@@ -101,7 +101,7 @@ const useStore = create((set, get) => ({
 
             // Update stats for current view
             const start = format(startOfMonth(currentDate), 'yyyy-MM-dd');
-            const end = format(endOfMonth(currentDate), 'yyyy-MM-dd');
+            const end = format(endOfMonth(currentDate), 'yyyy-MM-dd') + 'T23:59:59';
             const stats = await DataManager.getStats(start, end);
             const expenseStats = await DataManager.getExpensesByCategory(start, end);
 
@@ -185,12 +185,23 @@ const useStore = create((set, get) => ({
             const newTransactions = await SmsService.syncSms(lastSync);
 
             if (newTransactions.length === 0) {
+                // No new items. Safe to assume we are up to date.
+                // However, only update to 'now' if we are sure we scanned everything.
+                // But with 'minDate', we receive nothing new. So updating usage marker to 'now' is acceptable 
+                // to avoid querying old ranges next time if user opened app but had no SMS.
+                // But let's be conservative: only update if we process things, or if we want to "catch up" the pointer.
+                // If we don't update, we just query > lastSync again next time (cheap).
                 set({ isLoading: false, successMessage: 'No new transactions found.' });
                 return;
             }
 
+            // Sort by date (oldest to newest) to process naturally
+            newTransactions.sort((a, b) => new Date(a.date) - new Date(b.date));
+
             // 3. Process and Insert
             let addedCount = 0;
+            let maxProcessedDate = lastSync;
+
             // Ensure we have categories loaded
             let categories = get().categories;
             if (categories.length === 0) {
@@ -198,33 +209,52 @@ const useStore = create((set, get) => ({
             }
 
             for (const txn of newTransactions) {
-                // Find category ID based on name match
-                const category = categories.find(c => c.name.toLowerCase() === txn.categoryName.toLowerCase());
+                const txnDateObj = new Date(txn.date);
+                const txnTime = txnDateObj.getTime();
 
-                // If specific category not found, try to find 'Uncategorized' or just leave null
-                // My SmsService returns specific names like 'Food', 'Transport' etc. which match seeded data.
-                const categoryId = category ? category.id : null;
+                // Check for duplicates in DB
+                // Since SMS doesn't have a unique ID that we store, we check (Amount + Date + Desc + Type)
+                const exists = await DataManager.checkTransactionExists(
+                    txn.amount,
+                    txn.date,
+                    txn.description,
+                    txn.type
+                );
 
-                await DataManager.addTransaction({
-                    amount: txn.amount,
-                    date: txn.date,
-                    description: txn.description,
-                    type: txn.type,
-                    category_id: categoryId,
-                    image_uri: null
-                });
-                addedCount++;
+                if (!exists) {
+                    // Find category ID based on name match
+                    const category = categories.find(c => c.name.toLowerCase() === txn.categoryName.toLowerCase());
+                    const categoryId = category ? category.id : null;
+
+                    await DataManager.addTransaction({
+                        amount: txn.amount,
+                        date: txn.date,
+                        description: txn.description,
+                        type: txn.type,
+                        category_id: categoryId,
+                        image_uri: null
+                    });
+                    addedCount++;
+                }
+
+                if (txnTime > maxProcessedDate) {
+                    maxProcessedDate = txnTime;
+                }
             }
 
             // 4. Update last sync time
-            await DataManager.setSetting('last_sms_sync', Date.now());
+            // We set it to maxProcessedDate + 1ms so we don't fetch the same message again (if filter is >=)
+            if (maxProcessedDate > lastSync) {
+                await DataManager.setSetting('last_sms_sync', maxProcessedDate + 1);
+            }
 
             // 5. Refresh Data
             await get().fetchData();
 
             set({
                 isLoading: false,
-                successMessage: `Synced ${addedCount} transactions from SMS!`
+                successMessage: `Synced ${addedCount} transactions from SMS!`,
+                // Optionally update categories if we re-fetched them inside? No need, fetchData does it.
             });
 
         } catch (error) {

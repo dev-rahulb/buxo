@@ -4,7 +4,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 
 const SMS_FILTER = {
     box: 'inbox',
-    maxCount: 100, // Process last 100 messages
+    maxCount: 1000, // Process last 1000 messages
 };
 
 const KEYWORDS = {
@@ -84,12 +84,12 @@ const SmsService = {
         // Try to find "at ..." or "to ..."
         const merchantMatch = body.match(/(?:at|to|info:?)\s+([a-zA-Z0-9\s\.]+)/i);
         if (merchantMatch && merchantMatch[1]) {
-            description = merchantMatch[1].trim(); 
+            description = merchantMatch[1].trim();
             // Truncate if too long
             if (description.length > 20) description = description.substring(0, 20) + '...';
         } else {
-             // Fallback: Use the start of the message
-             description = body.substring(0, 20) + '...';
+            // Fallback: Use the start of the message
+            description = body.substring(0, 20) + '...';
         }
 
         // 4. Classify Category
